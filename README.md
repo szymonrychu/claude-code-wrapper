@@ -4135,7 +4135,7 @@ prompts:
 | Key | Type | Default | Env var | Description |
 |---|---|---|---|---|
 | `prompts.global_claude_md` | string | `""` | - | Path of a file whose content starts the session `CLAUDE.md`. |
-| `prompts.system_append` | string | `""` | - | Text appended to the session `CLAUDE.md`. |
+| `prompts.system_append` | string | `""` | - | Text appended to the system prompt: written to `<config>/system-append.md` and passed with `--append-system-prompt-file`, not to `CLAUDE.md`; followed by the peers text and the `sessions.leader_rules_dir` rules. |
 | `prompts.initial_prompt` | string or object | `""` | - | Prompt sent as the first turn: a string, or `{template: name, variables: {name: value}}` referencing `prompts.templates`. |
 | `prompts.templates` | map | `{}` | - | Map of template name to `{description: "", variables: {name: {required: false, default: null}}, text: ""}`; `text` uses `{{name}}` placeholders, each must be declared in `variables`. |
 
