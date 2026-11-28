@@ -126,12 +126,13 @@ def test_instructions_concat_global_and_append(tmp_path):
     f = tmp_path / "g.md"
     f.write_text("GLOBAL")
     write_instructions(tmp_path, PromptsConfig(global_claude_md=str(f), system_append="APPEND"))
-    assert (tmp_path / "CLAUDE.md").read_text() == f"{MARKER}\nGLOBAL\n\nAPPEND"
+    assert (tmp_path / "CLAUDE.md").read_text() == f"{MARKER}\nGLOBAL"
 
 
 def test_instructions_append_only(tmp_path):
     write_instructions(tmp_path, PromptsConfig(system_append="APPEND"))
-    assert (tmp_path / "CLAUDE.md").read_text() == f"{MARKER}\nAPPEND"
+    assert not (tmp_path / "CLAUDE.md").exists()
+    assert (tmp_path / "system-append.md").read_text() == "APPEND"
 
 
 def test_instructions_missing_file(tmp_path):

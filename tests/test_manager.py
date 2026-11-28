@@ -35,7 +35,7 @@ from claude_code_wrapper.manager import (
     TooManySessions,
 )
 from claude_code_wrapper.redact import Redactor
-from claude_code_wrapper.session import PUBLIC_STATES, Session
+from claude_code_wrapper.session import PUBLIC_STATES, Session, build_argv
 from claude_code_wrapper.turns import TurnStore
 
 SECRET_TOKEN = "sk-ant-oat01-overridesecret0123456789"
@@ -159,7 +159,7 @@ async def test_create_runs_steps_in_order_and_is_ready(  # noqa: PLR0915
     for rel in ("setup.done", "gitconfig", "config/.claude.json", "config/settings.json"):
         assert (sdir / rel).exists(), rel
     assert (sdir / "config" / "skills").is_dir()
-    assert "Be terse." in (sdir / "config" / "CLAUDE.md").read_text()
+    assert "Be terse." in (sdir / "config" / "system-append.md").read_text()
     assert (sdir / "config" / "rules" / "rule.md").read_text() == "be nice"
     state = json.loads((sdir / "config" / "plugins" / "fake-state.json").read_text())
     assert "workbench@wb" in json.dumps(state)
@@ -1020,3 +1020,16 @@ async def test_no_commands_override_uses_config(world: World) -> None:
     m = world.manager(world.cfg(sessions={"commands": {"agent": ["context"]}}))
     snap = await m.create(CreateSessionRequest())
     assert m.router(snap["session_id"]).commands_cfg.agent == ["context"]
+
+
+@pytest.mark.parametrize("system_append", ["Be terse.", ""])
+async def test_launch_args_append_system_prompt_file(world: World, system_append: str) -> None:
+    m = world.manager(world.cfg(prompts={"system_append": system_append}))
+    snap = await m.create(CreateSessionRequest(name="argv"))
+    sid = snap["session_id"]
+    argv = build_argv(m.router(sid).session.spec)
+    if system_append:
+        path = str(world.session_dir(sid) / "config" / "system-append.md")
+        assert argv[argv.index("--append-system-prompt-file") + 1] == path
+    else:
+        assert "--append-system-prompt-file" not in argv

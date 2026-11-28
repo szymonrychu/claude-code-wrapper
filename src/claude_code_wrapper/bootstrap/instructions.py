@@ -26,28 +26,60 @@ a `<peer-idle-notice>` when the peer has finished; a `<peer-delivery-failed>` no
 message was rejected or dropped. Never use SendMessage or ListAgents."""
 
 
+SYSTEM_APPEND_FILE = "system-append.md"
+
+
+def _write_or_remove(target: Path, text: str, *, marker: bool) -> Path | None:
+    if text:
+        atomic_write(target, (MARKER + "\n" + text) if marker else text, mode=0o644)
+        return target
+    if target.is_file() and (not marker or target.read_text(encoding="utf-8").startswith(MARKER)):
+        target.unlink()
+    return None
+
+
+def _leader_rules(rules_dir: str) -> str:
+    """Concatenate the `*.md` files of the leader rules dir; missing or empty gives ''."""
+    if not rules_dir:
+        return ""
+    root = Path(rules_dir)
+    try:
+        files = sorted(p for p in root.glob("*.md") if p.is_file())
+        parts = []
+        for p in files:
+            body = p.read_text(encoding="utf-8", errors="replace").rstrip()
+            parts.append(f"# {p.name}\n{body}")
+    except OSError:
+        return ""
+    return "\n\n".join(parts)
+
+
 def write_instructions(
-    config_dir: str | Path, prompts_cfg: PromptsConfig, peers: bool = False
+    config_dir: str | Path,
+    prompts_cfg: PromptsConfig,
+    peers: bool = False,
+    leader_rules_dir: str = "",
 ) -> Path | None:
-    target = Path(config_dir) / "CLAUDE.md"
-    parts: list[str] = []
+    """Write `CLAUDE.md` (global file only) and `system-append.md` (system_append + peers text).
+
+    `system-append.md` is passed to claude with `--append-system-prompt-file`; it is rewritten
+    on every launch and removed when empty. Leader rules (`*.md` in `leader_rules_dir`) are
+    appended to it, never to CLAUDE.md. Returns the CLAUDE.md path, or None when absent.
+    """
+    root = Path(config_dir)
+    global_text = ""
     if prompts_cfg.global_claude_md:
         source = Path(prompts_cfg.global_claude_md)
         try:
-            parts.append(source.read_text(encoding="utf-8"))
+            global_text = source.read_text(encoding="utf-8")
         except OSError as exc:
             raise BootstrapError(f"cannot read global_claude_md {source}: {exc}") from exc
-    if prompts_cfg.system_append:
-        parts.append(prompts_cfg.system_append)
-    parts = [p for p in parts if p]
-    if peers:
-        parts.append(PEERS_INSTRUCTIONS)
-    if not parts:
-        if target.is_file() and target.read_text(encoding="utf-8").startswith(MARKER):
-            target.unlink()
-        return None
-    atomic_write(target, MARKER + "\n" + "\n\n".join(parts), mode=0o644)
-    return target
+    leader = _leader_rules(leader_rules_dir)
+    append = [
+        p for p in (prompts_cfg.system_append, PEERS_INSTRUCTIONS if peers else "", leader) if p
+    ]
+    _write_or_remove(root / SYSTEM_APPEND_FILE, "\n\n".join(append), marker=False)
+    return _write_or_remove(root / "CLAUDE.md", global_text, marker=True)
 
 
 def copy_config_files(config_dir: str | Path, claude_cfg: ClaudeConfig) -> None:

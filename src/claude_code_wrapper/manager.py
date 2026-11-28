@@ -44,6 +44,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from .bootstrap import (
+    SYSTEM_APPEND_FILE,
     atomic_write,
     copy_config_files,
     ensure_config_dir,
@@ -696,6 +697,7 @@ class SessionManager:
             ctx.config_dir,
             self.cfg.prompts,
             peers,
+            self.cfg.sessions.leader_rules_dir,
         )
         await self._step(
             ctx, "copy_config_files", copy_config_files, ctx.config_dir, self.cfg.claude
@@ -852,6 +854,15 @@ class SessionManager:
             peers=self._peers_on,
         )
 
+    def _launch_extra_args(self, ctx: _Active) -> list[str]:
+        """`claude.extra_args` plus the system-append file flag when bootstrap wrote one."""
+        args = list(self.cfg.claude.extra_args)
+        assert ctx.config_dir is not None
+        path = Path(ctx.config_dir) / SYSTEM_APPEND_FILE
+        if path.is_file():
+            args += ["--append-system-prompt-file", str(path)]
+        return args
+
     def _wire(self, ctx: _Active, env: dict[str, str], resume: bool) -> None:
         assert ctx.event_log is not None and ctx.workdir is not None
         meta = ctx.meta
@@ -889,7 +900,7 @@ class SessionManager:
             binary=self.cfg.claude.binary,
             model=meta.get("model") or "",
             effort=meta.get("effort") or "",
-            extra_args=list(self.cfg.claude.extra_args),
+            extra_args=self._launch_extra_args(ctx),
             env=env,
             boot=self.cfg.claude.boot,
             max_restarts=self.cfg.sessions.max_restarts,

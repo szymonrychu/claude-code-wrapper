@@ -2,7 +2,9 @@
 
 import json
 
-from claude_code_wrapper.bootstrap.instructions import MARKER, write_instructions
+import pytest
+
+from claude_code_wrapper.bootstrap.instructions import write_instructions
 from claude_code_wrapper.bootstrap.settings import PEERS_ALLOW, render_settings
 from claude_code_wrapper.claude_env import ClaudeEnv
 from claude_code_wrapper.config import Config, PromptsConfig
@@ -92,9 +94,8 @@ def _prompts(**kw):
 
 
 def test_instructions_paragraph(tmp_path):
-    target = write_instructions(tmp_path, _prompts(), peers=True)
-    text = target.read_text()
-    assert text.startswith(MARKER)
+    write_instructions(tmp_path, _prompts(), peers=True)
+    text = (tmp_path / "system-append.md").read_text()
     for needle in (
         "mcp__ccw__peers",
         "mcp__ccw__send_message",
@@ -111,13 +112,76 @@ def test_instructions_paragraph(tmp_path):
 
 
 def test_instructions_peers_after_configured_parts(tmp_path):
-    target = write_instructions(tmp_path, _prompts(system_append="BASE RULES"), peers=True)
-    text = target.read_text()
+    write_instructions(tmp_path, _prompts(system_append="BASE RULES"), peers=True)
+    text = (tmp_path / "system-append.md").read_text()
     assert text.index("BASE RULES") < text.index("mcp__ccw__peers")
 
 
-def test_instructions_without_peers_unchanged(tmp_path):
-    assert write_instructions(tmp_path, _prompts()) is None
+def test_no_append_file_without_text_or_peers(tmp_path):
+    write_instructions(tmp_path, _prompts())
+    assert not (tmp_path / "system-append.md").exists()
+
+
+def test_system_append_only_without_peers(tmp_path):
+    write_instructions(tmp_path, _prompts(system_append="BASE RULES"))
+    assert (tmp_path / "system-append.md").read_text() == "BASE RULES"
+
+
+def test_leader_rules_in_append_file_not_claude_md(tmp_path):
+    rules = tmp_path / "rules-leader"
+    rules.mkdir()
+    (rules / "b.md").write_text("SECOND-RULE")
+    (rules / "a.md").write_text("FIRST-RULE")
+    (rules / "skip.txt").write_text("IGNORED")
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    claude_md = tmp_path / "global.md"
+    claude_md.write_text("GLOBAL-ONLY")
+    write_instructions(
+        cfg,
+        _prompts(system_append="BASE", global_claude_md=str(claude_md)),
+        leader_rules_dir=str(rules),
+    )
+    text = (cfg / "system-append.md").read_text()
+    assert text.startswith("BASE")
+    assert text.index("# a.md\nFIRST-RULE") < text.index("# b.md\nSECOND-RULE")
+    assert "IGNORED" not in text
+    claude_text = (cfg / "CLAUDE.md").read_text()
+    assert "GLOBAL-ONLY" in claude_text
+    assert "FIRST-RULE" not in claude_text
+    assert "SECOND-RULE" not in claude_text
+    assert not (cfg / "rules").exists()
+
+
+def test_leader_rules_non_utf8_file_still_bootstraps(tmp_path):
+    rules = tmp_path / "rules-leader"
+    rules.mkdir()
+    (rules / "a.md").write_bytes("caf\xe9 rule".encode("latin-1"))
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    write_instructions(cfg, _prompts(system_append="BASE"), leader_rules_dir=str(rules))
+    assert "rule" in (cfg / "system-append.md").read_text()
+
+
+@pytest.mark.parametrize("sub", ["missing", "empty"])
+def test_leader_rules_dir_missing_or_empty_is_fine(tmp_path, sub):
+    rules = tmp_path / sub
+    if sub == "empty":
+        rules.mkdir()
+    write_instructions(tmp_path, _prompts(), leader_rules_dir=str(rules))
+    assert not (tmp_path / "system-append.md").exists()
+
+
+def test_global_claude_md_excludes_system_append(tmp_path):
+    write_instructions(tmp_path, _prompts(system_append="SENTINEL-APPEND"), peers=True)
     assert not (tmp_path / "CLAUDE.md").exists()
-    target = write_instructions(tmp_path, _prompts(system_append="BASE RULES"))
-    assert target.read_text() == MARKER + "\nBASE RULES"
+    assert "SENTINEL-APPEND" in (tmp_path / "system-append.md").read_text()
+
+
+def test_system_append_file_rewritten_on_relaunch(tmp_path):
+    write_instructions(tmp_path, _prompts(system_append="BASE"), peers=True)
+    assert "mcp__ccw__peers" in (tmp_path / "system-append.md").read_text()
+    write_instructions(tmp_path, _prompts(system_append="BASE"), peers=False)
+    assert (tmp_path / "system-append.md").read_text() == "BASE"
+    write_instructions(tmp_path, _prompts(), peers=False)
+    assert not (tmp_path / "system-append.md").exists()
