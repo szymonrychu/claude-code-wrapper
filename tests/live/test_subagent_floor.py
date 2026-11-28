@@ -138,6 +138,12 @@ def test_subagent_floor(live: Live, lever: str) -> None:
             with open(out, "a") as f:
                 f.write(json.dumps(row) + "\n")
         assert floor > 0
+        # Which context files reach the agent: the kept ones, except that omitClaudeMd drops
+        # both CLAUDE.md files and the rules (binding note, 2.1.323).
+        want = set() if agent_type == "floor-omit" else keep
+        assert (GLOBAL_SENTINEL in text) == ("global" in want), row
+        assert (PROJECT_SENTINEL in text) == ("project" in want), row
+        assert (RULE_SENTINEL in text) == ("rules" in want), row
         # The main agent always sees the files that are in place; the agent's own copy is what
         # the levers are measured on (the rows record it, omitClaudeMd must drop the project one).
         assert row["project_claude_md_in_main"] == ("project" in keep), row

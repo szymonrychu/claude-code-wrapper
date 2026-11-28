@@ -2,8 +2,8 @@
 CLAUDE_CODE_MAX_TURNS effect on an interactive main agent.
 
 The probe agent is a project agent file written into the session workdir (the frontmatter
-semantics match a plugin agent for these fields). `effort` is asserted from the request when
-Claude Code puts it there, and printed as unverifiable otherwise. Subagent behaviour is read
+semantics match a plugin agent for these fields). `effort` is asserted from the request
+(output_config.effort, present in 2.1.323). Subagent behaviour is read
 from the subagent transcript on disk, never from what the agent says.
 """
 
@@ -48,7 +48,13 @@ def _transcripts(sid: str) -> list[dict[str, Any]]:
         f"cat {SESSIONS_ROOT}/{sid}/config/projects/*/*/subagents/agent-*.jsonl",
         check=False,
     )
-    return [json.loads(line) for line in out.stdout.splitlines() if line.strip()]
+    records = []
+    for line in out.stdout.splitlines():
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:  # a line still being written
+            continue
+    return records
 
 
 def test_agent_frontmatter_honoured(live: Live) -> None:
@@ -70,19 +76,21 @@ def test_agent_frontmatter_honoured(live: Live) -> None:
             ),
         )
         assert turn["state"] == "completed", turn
-        records = wait_for(lambda: _transcripts(sid), "the subagent transcript")
-        assistant = [r for r in records if r.get("type") == "assistant"]
+        records = wait_for(
+            lambda: [r for r in _transcripts(sid) if r.get("type") == "assistant"],
+            "the subagent transcript",
+        )
+        assistant = records
         models = {r["message"]["model"] for r in assistant}
         assert models and all(m.startswith("claude-haiku") for m in models), models
         requests = [r["body"] for r in api_log() if r["case"] == sub]
         assert requests
         offered = {t.get("name") for t in requests[0].get("tools") or []}
         assert offered == {"Read"}, offered
-        assert len(assistant) <= 2, len(assistant)
-        effort = requests[0].get("output_config", {}).get("effort")
-        print(f"FRONTMATTER effort_in_request={effort!r} (None means unverifiable)")
-        if effort is not None:
-            assert effort == "low"
+        # One transcript record may be written per content block: count distinct messages.
+        message_ids = {r["message"]["id"] for r in assistant}
+        assert 1 <= len(message_ids) <= 2, message_ids
+        assert requests[0].get("output_config", {}).get("effort") == "low"
     finally:
         live.api.delete(f"/v1/sessions/{sid}")
 
@@ -97,8 +105,9 @@ def _write_agent(workdir: str) -> None:
 
 
 def test_max_turns_env_main_agent(live: Live) -> None:
-    """CLAUDE_CODE_MAX_TURNS=3 against a main turn that needs 5 tool calls: records whether
-    the cap reaches an interactive main agent (it drives the orchestrator setting)."""
+    """Probe, observed on 2.1.323: CLAUDE_CODE_MAX_TURNS=3 does NOT cap an interactive main
+    agent (a turn needing 5 tool calls completes all 5). A failure means the cap now applies
+    and the orchestrator setting that relies on it needs a second look."""
     session = live.create_session("fm-max-turns", env={"claude_code_max_turns": 3})
     sid = session["session_id"]
     try:
@@ -109,9 +118,7 @@ def test_max_turns_env_main_agent(live: Live) -> None:
         )
         turn = live.turn(sid, prompt)
         reads = [r for r in api_log() if r["case"] == case and r["reply"][0] == "tool"]
-        completed_all = len(reads) >= 5
-        print(f"MAX_TURNS_ENV main_agent_capped={not completed_all} tool_calls={len(reads)}")
-        assert turn["state"] in ("completed", "failed", "interrupted"), turn
-        assert 1 <= len(reads) <= 5
+        assert turn["state"] == "completed", turn
+        assert len(reads) == 5, len(reads)
     finally:
         live.api.delete(f"/v1/sessions/{sid}")
