@@ -70,6 +70,7 @@ from .session import (
     slash_command,
 )
 from .timeutil import now_iso
+from .tool_hygiene import bash_tokens, large_read_reason, read_targets, wait_deny_reason
 from .transcript import (
     MAX_RESULT_CHARS,
     TRUNCATED_SUFFIX,
@@ -1282,6 +1283,30 @@ class SessionRouter(SessionListener):
             self._metrics.tool_call(tool_name, "deny")
         return {"stdout": deny_output(reason), "stderr": "", "exit_code": 0}
 
+    async def _tool_hygiene(
+        self, tool_name: str, tool_input: Any, agent_id: str | None, payload: Mapping[str, Any]
+    ) -> str | None:
+        """sessions.tool_hygiene; fails open (never logs the tool input)."""
+        cfg = self._cfg.sessions.tool_hygiene
+        if not isinstance(tool_input, Mapping):
+            return None
+        cwd = payload.get("cwd")
+        root = Path(cwd if isinstance(cwd, str) and cwd else self.info.workdir)
+        try:
+            tokens = bash_tokens(tool_input) if tool_name == "Bash" else None
+            reason = (
+                wait_deny_reason(tool_name, tool_input, agent_id, tokens) if cfg.deny_wait else None
+            )
+            targets = read_targets(tool_name, tool_input, tokens) if cfg.read_max_bytes else []
+            if reason is None and targets:
+                reason = await asyncio.to_thread(
+                    large_read_reason, targets, root, cfg.read_max_bytes
+                )
+        except Exception as exc:  # noqa: BLE001 - a hygiene bug must never block a tool call
+            log.warning("tool hygiene failed open: %s", type(exc).__name__)
+            return None
+        return reason
+
     async def _on_pre_tool_use(self, event_name: str, payload: Mapping[str, Any]) -> RelayResponse:  # noqa: C901, PLR0911, PLR0912
         tool_name = str(payload.get("tool_name") or "")
         tool_use_id = payload.get("tool_use_id")
@@ -1307,6 +1332,8 @@ class SessionRouter(SessionListener):
             and not _glob_match(tool_name, self._cfg.claude.subagent_allowed_tools)
         ):
             gate_reason = MAIN_AGENT_ONLY_DENY_REASON
+        else:
+            gate_reason = await self._tool_hygiene(tool_name, tool_input, agent_id, payload)
         if gate_reason is not None:
             self.guard.record_denial(key, tool_use_id)
             return self._deny(tool_use_id, tool_name, gate_reason, who)
