@@ -43,6 +43,7 @@ from .guard import (
     RunawayGuard,
     call_key,
 )
+from .guards import large_read_reason, wait_deny_reason
 from .hook_relay import PERMISSION_FAIL_MESSAGE, RelayResponse, deny_output, permission_output
 from .hooks import ActionResult, HookDispatcher, HookOutcome, build_payload, gate_fail_mode
 from .metrics import Metrics
@@ -1282,6 +1283,24 @@ class SessionRouter(SessionListener):
             self._metrics.tool_call(tool_name, "deny")
         return {"stdout": deny_output(reason), "stderr": "", "exit_code": 0}
 
+    def _subagent_guard(
+        self, tool_name: str, tool_input: Any, agent_id: str | None, payload: Mapping[str, Any]
+    ) -> str | None:
+        """sessions.subagent_guard; fails open (never logs the tool input)."""
+        cfg = self._cfg.sessions.subagent_guard
+        if not isinstance(tool_input, Mapping):
+            return None
+        cwd = payload.get("cwd")
+        root = Path(cwd if isinstance(cwd, str) and cwd else self.info.workdir)
+        try:
+            reason = wait_deny_reason(tool_name, tool_input, agent_id) if cfg.deny_wait else None
+            if reason is None and cfg.cat_max_chars is not None:
+                reason = large_read_reason(tool_name, tool_input, root, cfg.cat_max_chars)
+        except Exception as exc:  # noqa: BLE001 - a guard bug must never block a tool call
+            log.warning("subagent guard failed open: %s", type(exc).__name__)
+            return None
+        return reason
+
     async def _on_pre_tool_use(self, event_name: str, payload: Mapping[str, Any]) -> RelayResponse:  # noqa: C901, PLR0911, PLR0912
         tool_name = str(payload.get("tool_name") or "")
         tool_use_id = payload.get("tool_use_id")
@@ -1307,6 +1326,8 @@ class SessionRouter(SessionListener):
             and not _glob_match(tool_name, self._cfg.claude.subagent_allowed_tools)
         ):
             gate_reason = MAIN_AGENT_ONLY_DENY_REASON
+        else:
+            gate_reason = self._subagent_guard(tool_name, tool_input, agent_id, payload)
         if gate_reason is not None:
             self.guard.record_denial(key, tool_use_id)
             return self._deny(tool_use_id, tool_name, gate_reason, who)
