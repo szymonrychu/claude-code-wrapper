@@ -43,7 +43,6 @@ from .guard import (
     RunawayGuard,
     call_key,
 )
-from .guards import large_read_reason, wait_deny_reason
 from .hook_relay import PERMISSION_FAIL_MESSAGE, RelayResponse, deny_output, permission_output
 from .hooks import ActionResult, HookDispatcher, HookOutcome, build_payload, gate_fail_mode
 from .metrics import Metrics
@@ -71,6 +70,7 @@ from .session import (
     slash_command,
 )
 from .timeutil import now_iso
+from .tool_hygiene import bash_tokens, large_read_reason, read_targets, wait_deny_reason
 from .transcript import (
     MAX_RESULT_CHARS,
     TRUNCATED_SUFFIX,
@@ -1283,21 +1283,27 @@ class SessionRouter(SessionListener):
             self._metrics.tool_call(tool_name, "deny")
         return {"stdout": deny_output(reason), "stderr": "", "exit_code": 0}
 
-    def _subagent_guard(
+    async def _tool_hygiene(
         self, tool_name: str, tool_input: Any, agent_id: str | None, payload: Mapping[str, Any]
     ) -> str | None:
-        """sessions.subagent_guard; fails open (never logs the tool input)."""
-        cfg = self._cfg.sessions.subagent_guard
+        """sessions.tool_hygiene; fails open (never logs the tool input)."""
+        cfg = self._cfg.sessions.tool_hygiene
         if not isinstance(tool_input, Mapping):
             return None
         cwd = payload.get("cwd")
         root = Path(cwd if isinstance(cwd, str) and cwd else self.info.workdir)
         try:
-            reason = wait_deny_reason(tool_name, tool_input, agent_id) if cfg.deny_wait else None
-            if reason is None and cfg.cat_max_chars is not None:
-                reason = large_read_reason(tool_name, tool_input, root, cfg.cat_max_chars)
-        except Exception as exc:  # noqa: BLE001 - a guard bug must never block a tool call
-            log.warning("subagent guard failed open: %s", type(exc).__name__)
+            tokens = bash_tokens(tool_input) if tool_name == "Bash" else None
+            reason = (
+                wait_deny_reason(tool_name, tool_input, agent_id, tokens) if cfg.deny_wait else None
+            )
+            targets = read_targets(tool_name, tool_input, tokens) if cfg.read_max_bytes else []
+            if reason is None and targets:
+                reason = await asyncio.to_thread(
+                    large_read_reason, targets, root, cfg.read_max_bytes
+                )
+        except Exception as exc:  # noqa: BLE001 - a hygiene bug must never block a tool call
+            log.warning("tool hygiene failed open: %s", type(exc).__name__)
             return None
         return reason
 
@@ -1327,7 +1333,7 @@ class SessionRouter(SessionListener):
         ):
             gate_reason = MAIN_AGENT_ONLY_DENY_REASON
         else:
-            gate_reason = self._subagent_guard(tool_name, tool_input, agent_id, payload)
+            gate_reason = await self._tool_hygiene(tool_name, tool_input, agent_id, payload)
         if gate_reason is not None:
             self.guard.record_denial(key, tool_use_id)
             return self._deny(tool_use_id, tool_name, gate_reason, who)

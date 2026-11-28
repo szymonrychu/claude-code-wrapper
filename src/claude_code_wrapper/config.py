@@ -790,13 +790,13 @@ class AutoCompactConfig(_Model):
         return value
 
 
-class SubagentGuardConfig(_Model):
-    """`sessions.subagent_guard`: PreToolUse denies of subagent waiting and big unranged reads."""
+class ToolHygieneConfig(_Model):
+    """`sessions.tool_hygiene`: PreToolUse denies of subagent waiting and big unranged reads."""
 
-    #: Deny subagents `sleep`, until/while loops, background Bash and Monitor.
+    #: Deny subagents sleep/watch/wait, until/while loops, background Bash and Monitor.
     deny_wait: bool = True
-    #: Deny `cat <file>` and Read without limit of a file over this many bytes; None disables.
-    cat_max_chars: int | None = Field(8000, ge=1)
+    #: Deny a bare `cat <files>` and Read without limit of text over this many bytes; None disables.
+    read_max_bytes: int | None = Field(8000, ge=1)
 
 
 class SessionsConfig(_Model):
@@ -823,7 +823,7 @@ class SessionsConfig(_Model):
     leader_rules_dir: str = "/claude/rules-leader"
     commands: CommandsConfig = Field(default_factory=CommandsConfig)
     auto_compact: AutoCompactConfig = Field(default_factory=AutoCompactConfig)
-    subagent_guard: SubagentGuardConfig = Field(default_factory=SubagentGuardConfig)
+    tool_hygiene: ToolHygieneConfig = Field(default_factory=ToolHygieneConfig)
 
     @field_validator("trailing_marker_pattern")
     @classmethod
