@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from claude_code_wrapper.bootstrap.instructions import write_instructions
 from claude_code_wrapper.bootstrap.settings import PEERS_ALLOW, render_settings
 from claude_code_wrapper.claude_env import ClaudeEnv
@@ -115,11 +117,40 @@ def test_instructions_peers_after_configured_parts(tmp_path):
     assert text.index("BASE RULES") < text.index("mcp__ccw__peers")
 
 
-def test_instructions_without_peers_unchanged(tmp_path):
+def test_no_append_file_without_text_or_peers(tmp_path):
     write_instructions(tmp_path, _prompts())
     assert not (tmp_path / "system-append.md").exists()
+
+
+def test_system_append_only_without_peers(tmp_path):
     write_instructions(tmp_path, _prompts(system_append="BASE RULES"))
     assert (tmp_path / "system-append.md").read_text() == "BASE RULES"
+
+
+def test_leader_rules_in_append_file_not_claude_md(tmp_path):
+    rules = tmp_path / "rules-leader"
+    rules.mkdir()
+    (rules / "b.md").write_text("SECOND-RULE")
+    (rules / "a.md").write_text("FIRST-RULE")
+    (rules / "skip.txt").write_text("IGNORED")
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    write_instructions(cfg, _prompts(system_append="BASE"), leader_rules_dir=str(rules))
+    text = (cfg / "system-append.md").read_text()
+    assert text.startswith("BASE")
+    assert text.index("# a.md\nFIRST-RULE") < text.index("# b.md\nSECOND-RULE")
+    assert "IGNORED" not in text
+    assert not (cfg / "CLAUDE.md").exists()
+    assert not (cfg / "rules").exists()
+
+
+@pytest.mark.parametrize("sub", ["missing", "empty"])
+def test_leader_rules_dir_missing_or_empty_is_fine(tmp_path, sub):
+    rules = tmp_path / sub
+    if sub == "empty":
+        rules.mkdir()
+    write_instructions(tmp_path, _prompts(), leader_rules_dir=str(rules))
+    assert not (tmp_path / "system-append.md").exists()
 
 
 def test_global_claude_md_excludes_system_append(tmp_path):

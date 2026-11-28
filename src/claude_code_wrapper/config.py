@@ -809,6 +809,9 @@ class SessionsConfig(_Model):
     #: A regex for a machine marker a client appends to a prompt after a blank line
     #: (`text\n\n<marker>`); it is dropped before the slash-command check. Empty: none.
     trailing_marker_pattern: str = Field("", max_length=1000)
+    #: Directory of leader-only rule files (`*.md`), appended to the system prompt file.
+    #: Missing or empty directory: nothing appended. Empty string disables it.
+    leader_rules_dir: str = "/claude/rules-leader"
     commands: CommandsConfig = Field(default_factory=CommandsConfig)
     auto_compact: AutoCompactConfig = Field(default_factory=AutoCompactConfig)
 

@@ -697,6 +697,7 @@ class SessionManager:
             ctx.config_dir,
             self.cfg.prompts,
             peers,
+            self.cfg.sessions.leader_rules_dir,
         )
         await self._step(
             ctx, "copy_config_files", copy_config_files, ctx.config_dir, self.cfg.claude

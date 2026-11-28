@@ -170,6 +170,7 @@ hooks:
 
 sessions:
   max_sessions: 4            # concurrent sessions (>= 1)
+  leader_rules_dir: /claude/rules-leader   # *.md appended to the system prompt file (empty = off)
   idle_timeout_seconds: 0    # stop idle sessions after this long (0 = never)
   turn_stall_seconds: 1800   # silence before a turn is reported as possibly stalled
   interrupt_settle_seconds: 20   # wait for an interrupt to settle

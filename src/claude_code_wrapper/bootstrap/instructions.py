@@ -38,13 +38,30 @@ def _write_or_remove(target: Path, text: str, *, marker: bool) -> Path | None:
     return None
 
 
+def _leader_rules(rules_dir: str) -> str:
+    """Concatenate the `*.md` files of the leader rules dir; missing or empty gives ''."""
+    if not rules_dir:
+        return ""
+    root = Path(rules_dir)
+    try:
+        files = sorted(p for p in root.glob("*.md") if p.is_file())
+        parts = [f"# {p.name}\n{p.read_text(encoding='utf-8').rstrip()}" for p in files]
+    except OSError:
+        return ""
+    return "\n\n".join(parts)
+
+
 def write_instructions(
-    config_dir: str | Path, prompts_cfg: PromptsConfig, peers: bool = False
+    config_dir: str | Path,
+    prompts_cfg: PromptsConfig,
+    peers: bool = False,
+    leader_rules_dir: str = "",
 ) -> Path | None:
     """Write `CLAUDE.md` (global file only) and `system-append.md` (system_append + peers text).
 
     `system-append.md` is passed to claude with `--append-system-prompt-file`; it is rewritten
-    on every launch and removed when empty. Returns the CLAUDE.md path, or None when absent.
+    on every launch and removed when empty. Leader rules (`*.md` in `leader_rules_dir`) are
+    appended to it, never to CLAUDE.md. Returns the CLAUDE.md path, or None when absent.
     """
     root = Path(config_dir)
     global_text = ""
@@ -54,7 +71,10 @@ def write_instructions(
             global_text = source.read_text(encoding="utf-8")
         except OSError as exc:
             raise BootstrapError(f"cannot read global_claude_md {source}: {exc}") from exc
-    append = [p for p in (prompts_cfg.system_append, PEERS_INSTRUCTIONS if peers else "") if p]
+    leader = _leader_rules(leader_rules_dir)
+    append = [
+        p for p in (prompts_cfg.system_append, PEERS_INSTRUCTIONS if peers else "", leader) if p
+    ]
     _write_or_remove(root / SYSTEM_APPEND_FILE, "\n\n".join(append), marker=False)
     return _write_or_remove(root / "CLAUDE.md", global_text, marker=True)
 
