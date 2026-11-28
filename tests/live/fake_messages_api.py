@@ -30,6 +30,9 @@ from typing import Any
 
 CASE_RE = re.compile(r"LIVE-CASE:([A-Za-z0-9_.-]+)")
 TOOL_RE = re.compile(r"LIVE-TOOL:(\{.*\})")
+#: `LIVE-REPEAT:<n>` (with LIVE-TOOL): answer with the tool call until n tool results are in the
+#: conversation, so a turn cap (maxTurns, CLAUDE_CODE_MAX_TURNS) is what ends the run.
+REPEAT_RE = re.compile(r"LIVE-REPEAT:(\d+)")
 LOCK = threading.Lock()
 
 
@@ -57,6 +60,18 @@ def _tool_results(content: Any) -> list[dict[str, Any]]:
                 }
             )
     return out
+
+
+def _repeat(messages: list[dict[str, Any]]) -> int:
+    """The LIVE-REPEAT count of the newest user text that carries a case marker (0 if none)."""
+    for msg in reversed(messages):
+        if msg.get("role") != "user":
+            continue
+        for text in reversed(_texts(msg.get("content"))):
+            if CASE_RE.search(text):
+                found = REPEAT_RE.search(text.split("LIVE-TOOL:")[0])
+                return int(found.group(1)) if found else 0
+    return 0
 
 
 def _case_and_tool(messages: list[dict[str, Any]]) -> tuple[str | None, dict[str, Any] | None]:
@@ -96,6 +111,10 @@ def decide(body: dict[str, Any]) -> tuple[str | None, str, Any, list[dict[str, A
     if case is None:
         return None, "text", "ok", results
     offered = {t.get("name") for t in body.get("tools") or [] if isinstance(t, dict)}
+    repeat = _repeat(messages)
+    seen = sum(len(_tool_results(msg.get("content"))) for msg in messages)
+    if repeat and tool is not None and tool.get("name") in offered and seen < repeat:
+        return case, "tool", tool, results
     if results or tool is None or tool.get("name") not in offered:
         return case, "text", f"done {case}", results
     return case, "tool", tool, results
@@ -151,9 +170,9 @@ class Handler(BaseHTTPRequestHandler):
         elif not path.startswith("/v1/messages"):
             self._json({})
         else:
-            self._reply(body, kind, value)
+            self._reply(body, kind, value, len(raw))
 
-    def _reply(self, body: dict[str, Any], kind: str, value: Any) -> None:
+    def _reply(self, body: dict[str, Any], kind: str, value: Any, size: int) -> None:
         model = body.get("model", "claude-sonnet-4-5")
         mid = "msg_" + uuid.uuid4().hex[:20]
         if kind == "tool":
@@ -168,7 +187,9 @@ class Handler(BaseHTTPRequestHandler):
             full = {"type": "text", "text": value}
             stop = "end_turn"
         usage = {
-            "input_tokens": 10,
+            # A size proxy (about 4 bytes per token) of everything the request carries, so the
+            # live floor tests can compare levers; the real count needs a real API.
+            "input_tokens": max(10, size // 4),
             "output_tokens": 5,
             "cache_creation_input_tokens": 0,
             "cache_read_input_tokens": 0,
