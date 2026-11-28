@@ -99,7 +99,7 @@ async def test_enabled_session_wiring(world: World, mesh: Mesh) -> None:
     assert {"SendMessage", "ListAgents"} <= set(settings["permissions"]["deny"])
     assert {"mcp__ccw__peers", "mcp__ccw__send_message"} <= set(settings["permissions"]["allow"])
     assert "ccw" in json.loads((cfgdir / ".claude.json").read_text())["mcpServers"]
-    assert "mcp__ccw__peers" in (cfgdir / "CLAUDE.md").read_text()
+    assert "mcp__ccw__peers" in (cfgdir / "system-append.md").read_text()
 
 
 async def test_peers_tool_lists_other_manager(world: World, mesh: Mesh) -> None:

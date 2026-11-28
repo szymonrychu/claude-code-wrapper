@@ -2,7 +2,7 @@
 
 import json
 
-from claude_code_wrapper.bootstrap.instructions import MARKER, write_instructions
+from claude_code_wrapper.bootstrap.instructions import write_instructions
 from claude_code_wrapper.bootstrap.settings import PEERS_ALLOW, render_settings
 from claude_code_wrapper.claude_env import ClaudeEnv
 from claude_code_wrapper.config import Config, PromptsConfig
@@ -92,9 +92,8 @@ def _prompts(**kw):
 
 
 def test_instructions_paragraph(tmp_path):
-    target = write_instructions(tmp_path, _prompts(), peers=True)
-    text = target.read_text()
-    assert text.startswith(MARKER)
+    write_instructions(tmp_path, _prompts(), peers=True)
+    text = (tmp_path / "system-append.md").read_text()
     for needle in (
         "mcp__ccw__peers",
         "mcp__ccw__send_message",
@@ -111,13 +110,28 @@ def test_instructions_paragraph(tmp_path):
 
 
 def test_instructions_peers_after_configured_parts(tmp_path):
-    target = write_instructions(tmp_path, _prompts(system_append="BASE RULES"), peers=True)
-    text = target.read_text()
+    write_instructions(tmp_path, _prompts(system_append="BASE RULES"), peers=True)
+    text = (tmp_path / "system-append.md").read_text()
     assert text.index("BASE RULES") < text.index("mcp__ccw__peers")
 
 
 def test_instructions_without_peers_unchanged(tmp_path):
-    assert write_instructions(tmp_path, _prompts()) is None
+    write_instructions(tmp_path, _prompts())
+    assert not (tmp_path / "system-append.md").exists()
+    write_instructions(tmp_path, _prompts(system_append="BASE RULES"))
+    assert (tmp_path / "system-append.md").read_text() == "BASE RULES"
+
+
+def test_global_claude_md_excludes_system_append(tmp_path):
+    write_instructions(tmp_path, _prompts(system_append="SENTINEL-APPEND"), peers=True)
     assert not (tmp_path / "CLAUDE.md").exists()
-    target = write_instructions(tmp_path, _prompts(system_append="BASE RULES"))
-    assert target.read_text() == MARKER + "\nBASE RULES"
+    assert "SENTINEL-APPEND" in (tmp_path / "system-append.md").read_text()
+
+
+def test_system_append_file_rewritten_on_relaunch(tmp_path):
+    write_instructions(tmp_path, _prompts(system_append="BASE"), peers=True)
+    assert "mcp__ccw__peers" in (tmp_path / "system-append.md").read_text()
+    write_instructions(tmp_path, _prompts(system_append="BASE"), peers=False)
+    assert (tmp_path / "system-append.md").read_text() == "BASE"
+    write_instructions(tmp_path, _prompts(), peers=False)
+    assert not (tmp_path / "system-append.md").exists()

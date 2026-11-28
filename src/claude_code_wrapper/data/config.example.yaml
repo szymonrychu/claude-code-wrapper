@@ -90,7 +90,7 @@ init:
 
 prompts:
   global_claude_md: ""       # file whose content starts <config>/CLAUDE.md
-  system_append: ""          # text appended to <config>/CLAUDE.md
+  system_append: ""          # appended to the system prompt (<config>/system-append.md)
   initial_prompt: ""         # a string, or {template: name, variables: {k: v}}
   templates: {}              # name -> {description, variables: {name: {required, default}}, text}
     # greet:
