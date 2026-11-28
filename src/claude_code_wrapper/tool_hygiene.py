@@ -24,7 +24,10 @@ _COMMAND_START = {"do", "then", "else", "elif", "if", "while", "until", "{", "!"
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 _WAITS = {"sleep", "watch", "wait"}
 #: Prefixes that run the next word as the command; their flags, VAR=x and durations are skipped.
-_WRAPPERS = {"timeout", "nohup", "env", "command", "exec", "nice", "stdbuf", "xargs"}
+_WRAPPERS = {
+    *("timeout", "nohup", "env", "command", "exec", "nice", "stdbuf", "xargs"),
+    *("sudo", "setsid", "ionice"),
+}
 _WRAPPER_ARG = re.compile(r"-.*|[A-Za-z_][A-Za-z0-9_]*=.*|\d+(\.\d+)?[smhd]?", re.S)
 _SHELLS = {"bash", "sh"}
 #: A cat piped only into these still dumps the whole file.
