@@ -45,7 +45,10 @@ def _leader_rules(rules_dir: str) -> str:
     root = Path(rules_dir)
     try:
         files = sorted(p for p in root.glob("*.md") if p.is_file())
-        parts = [f"# {p.name}\n{p.read_text(encoding='utf-8').rstrip()}" for p in files]
+        parts = []
+        for p in files:
+            body = p.read_text(encoding="utf-8", errors="replace").rstrip()
+            parts.append(f"# {p.name}\n{body}")
     except OSError:
         return ""
     return "\n\n".join(parts)

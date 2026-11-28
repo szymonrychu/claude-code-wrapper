@@ -135,13 +135,32 @@ def test_leader_rules_in_append_file_not_claude_md(tmp_path):
     (rules / "skip.txt").write_text("IGNORED")
     cfg = tmp_path / "cfg"
     cfg.mkdir()
-    write_instructions(cfg, _prompts(system_append="BASE"), leader_rules_dir=str(rules))
+    claude_md = tmp_path / "global.md"
+    claude_md.write_text("GLOBAL-ONLY")
+    write_instructions(
+        cfg,
+        _prompts(system_append="BASE", global_claude_md=str(claude_md)),
+        leader_rules_dir=str(rules),
+    )
     text = (cfg / "system-append.md").read_text()
     assert text.startswith("BASE")
     assert text.index("# a.md\nFIRST-RULE") < text.index("# b.md\nSECOND-RULE")
     assert "IGNORED" not in text
-    assert not (cfg / "CLAUDE.md").exists()
+    claude_text = (cfg / "CLAUDE.md").read_text()
+    assert "GLOBAL-ONLY" in claude_text
+    assert "FIRST-RULE" not in claude_text
+    assert "SECOND-RULE" not in claude_text
     assert not (cfg / "rules").exists()
+
+
+def test_leader_rules_non_utf8_file_still_bootstraps(tmp_path):
+    rules = tmp_path / "rules-leader"
+    rules.mkdir()
+    (rules / "a.md").write_bytes("caf\xe9 rule".encode("latin-1"))
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    write_instructions(cfg, _prompts(system_append="BASE"), leader_rules_dir=str(rules))
+    assert "rule" in (cfg / "system-append.md").read_text()
 
 
 @pytest.mark.parametrize("sub", ["missing", "empty"])
