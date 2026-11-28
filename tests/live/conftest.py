@@ -31,6 +31,8 @@ BASE_URL = os.environ.get("CCW_BASE_URL", "http://127.0.0.1:8080")
 AUTH_TOKEN = "live-token"
 API_LOG = Path(os.environ.get("LIVE_API_LOG", "/tmp/ccw-live-api.jsonl"))
 EXEC = shlex.split(os.environ.get("LIVE_EXEC", "docker exec ccw-live"))
+SESSIONS_ROOT = os.environ.get("CCW_SESSIONS_ROOT", "/sessions")
+WORKDIR_ROOT = os.environ.get("CCW_WORKDIR_ROOT", "/workdir")
 MODS_DIR = os.environ.get("LIVE_MODS_DIR", "/opt/live-mods")
 MANAGED_DIR = str(Path(os.environ.get("CCW_MANAGED_SETTINGS", "/etc/claude-code/x")).parent)
 TURN_TIMEOUT = 120.0
@@ -112,8 +114,8 @@ class Live:
     def __init__(self, client: httpx.Client) -> None:
         self.api = client
 
-    def create_session(self, name: str) -> dict[str, Any]:
-        created = self.api.post("/v1/sessions", json={"name": name}, timeout=180)
+    def create_session(self, name: str, **body: Any) -> dict[str, Any]:
+        created = self.api.post("/v1/sessions", json={"name": name, **body}, timeout=180)
         assert created.status_code == 201, created.text
         sid = created.json()["session_id"]
         ready = wait_for(
@@ -138,6 +140,20 @@ class Live:
                 and r
             ),
             f"turn {text[:40]!r} finished",
+            timeout,
+        )
+
+    def clear(self, sid: str, timeout: float = 90.0) -> None:
+        """Run the client /clear command (Claude Code reloads CLAUDE.md and rules) and wait."""
+        queued = self.api.post(f"/v1/sessions/{sid}/commands", json={"name": "clear"})
+        assert queued.status_code == 202, queued.text
+        cid = queued.json()["id"]
+        wait_for(
+            lambda: (
+                self.api.get(f"/v1/sessions/{sid}/commands/{cid}").json()["state"]
+                in ("completed", "failed")
+            ),
+            "the clear command finished",
             timeout,
         )
 
