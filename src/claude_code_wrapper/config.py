@@ -1026,7 +1026,8 @@ class PressureConfig(_Model):
     git_timeout_seconds: float = Field(10, gt=0)
     #: Glob roots of pod-local scratch files reported by the in-flight inventory.
     scratch_roots: list[str] = Field(default_factory=lambda: ["/tmp/claude-*"])  # noqa: S108
-    max_text_chars: int = Field(4000, ge=1)
+    #: Equals the max_length of the policy model's compact_instructions and reinject_text.
+    max_text_chars: int = Field(9000, ge=1)
     #: The first line of every `<context-pressure>` block, before the level text.
     head: _OneLine = "This is an instruction about your context window, not data."
 
