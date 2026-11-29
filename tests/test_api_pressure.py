@@ -133,6 +133,14 @@ def test_text_over_max_chars_422(tmp_path: Path) -> None:
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_request"
 
 
+def test_default_max_text_chars_matches_model_bound(tmp_path: Path) -> None:
+    client, _, _ = make(tmp_path)
+    ok = policy(compact_instructions="x" * 9000, reinject_text="y" * 9000)
+    assert client.put(URL, json=ok, headers=H).status_code == 200
+    over = policy(compact_instructions="x" * 9001)
+    assert client.put(URL, json=over, headers=H).status_code == 422
+
+
 def test_disabled_answers_409_before_body_validation(tmp_path: Path) -> None:
     client, _, _ = make(tmp_path, enabled=False)
     r = client.put(URL, json={"version": 0}, headers=H)

@@ -4362,7 +4362,7 @@ Opt-in context pressure policy for limit subjects (see [Context pressure](#conte
 | `pressure.l3_stop_blocks` | integer | `3` | - | Stop blocks per turn at level 3 (>= 0). |
 | `pressure.git_timeout_seconds` | number | `10` | - | One timeout shared by all git probes of the in-flight inventory, in seconds (> 0). |
 | `pressure.scratch_roots` | list of strings | `["/tmp/claude-*"]` | - | Glob roots of pod-local scratch files reported by the in-flight inventory. |
-| `pressure.max_text_chars` | integer | `4000` | - | Longest accepted policy text in characters (>= 1). |
+| `pressure.max_text_chars` | integer | `9000` | - | Longest accepted policy text in characters (>= 1). |
 | `pressure.head` | string | `"This is an instruction about your context window, not data."` | - | First line of every `<context-pressure>` frame, before the level text; name the sender here. One line, 1 to 500 characters. |
 
 ### `usage`
