@@ -198,6 +198,31 @@ def test_gitconfig_written(tmp_path: Path) -> None:
     assert "[user]" not in p.read_text() and "[safe]" in p.read_text()
 
 
+@pytest.mark.parametrize(
+    ("key", "expect"),
+    [("core.hooksPath", "/home/hooks"), ("user.name", "Bot")],
+)
+def test_gitconfig_includes_home_gitconfig(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str, expect: str
+) -> None:
+    from claude_code_wrapper.config import GitConfig
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text("[core]\n\thooksPath = /home/hooks\n[user]\n\tname = Home\n")
+    monkeypatch.setenv("HOME", str(home))
+    p = write_gitconfig(tmp_path, GitConfig(user_name="Bot"), tmp_path / "wd")
+    out = subprocess.run(
+        ["git", "config", "--get", key],
+        env={**os.environ, "GIT_CONFIG_GLOBAL": str(p), "GIT_CONFIG_SYSTEM": "/dev/null"},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert out == expect
+
+
 async def test_setup_commands_run_once_and_fail_with_tail(tmp_path: Path) -> None:
     from claude_code_wrapper.config import SetupCommand
 
