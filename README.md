@@ -4919,7 +4919,8 @@ Override a build arg with `docker compose build --build-arg CLAUDE_CODE_VERSION=
     `config/` (the session `CLAUDE_CONFIG_DIR`: `settings.json`, `.claude.json`, `CLAUDE.md`,
     plugins, `projects/<project>/<id>.jsonl` transcripts; `skills/` exists from the start so
     Claude Code live-detects skills added during the session), `events.jsonl` (the event log),
-    `turns.jsonl` (turn records), `gitconfig` and `setup.done`.
+    `turns.jsonl` (turn records), `gitconfig` (includes the wrapper user's `~/.gitconfig`, then the
+    session identity and `safe.directory`) and `setup.done`.
   - `DELETE /v1/sessions/{id}` keeps all of these files unless `purge=true` (a mounted workdir is never deleted).
   - `mise`: the mise data dir (`MISE_DATA_DIR`) with installed tools; shims are on `PATH`.
 - **Config mount.** `${CCW_CONFIG_FILE:-./config.example.yaml}` is mounted read-only at

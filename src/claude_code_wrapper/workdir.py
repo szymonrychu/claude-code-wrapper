@@ -136,7 +136,10 @@ async def prepare_workdir(  # noqa: C901
 
 
 def write_gitconfig(session_dir: str | Path, git_cfg: GitConfig, workdir: str | Path) -> Path:
-    lines: list[str] = []
+    # GIT_CONFIG_GLOBAL hides the pod user's ~/.gitconfig (identity, hooksPath, credential
+    # helper set by start hooks); include it first so the session's own values still win.
+    # Git skips a missing include file silently.
+    lines: list[str] = ["[include]", f"\tpath = {Path.home() / '.gitconfig'}"]
     if git_cfg.user_name or git_cfg.user_email:
         lines.append("[user]")
         if git_cfg.user_name:
