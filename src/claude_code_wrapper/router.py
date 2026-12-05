@@ -470,6 +470,9 @@ class SessionRouter(SessionListener):
         self.info = SessionInfo.coerce(session_info)
         self._usage = UsageTotals()
         self._last_marker: str | None = None
+        #: True from a `session_cleared` until the next turn starts (memory only): nothing to
+        #: hand off. The shutdown handoff skips such a session.
+        self.idle_since_clear: bool = False
         #: The running turn's main-chain text blocks (generic hook data), in memory only.
         self._texts: list[dict[str, Any]] = []
         self._texts_bytes = 0
@@ -599,6 +602,7 @@ class SessionRouter(SessionListener):
         """The managed-settings tamper check, then `turn_started`: a restore is logged first."""
         if self.managed_check is not None:
             self.managed_check("turn")
+        self.idle_since_clear = False
         self._texts = []
         self._texts_bytes = 0
         self._texts_truncated = False
@@ -1081,6 +1085,7 @@ class SessionRouter(SessionListener):
             self._last_context = None
             self._usage.reset()
             self.reset_context()
+            self.idle_since_clear = True
             self._emit("session_cleared", data)
             if self.on_claude_session_change is not None:
                 self.on_claude_session_change(new_id, session.transcript_path, previous)

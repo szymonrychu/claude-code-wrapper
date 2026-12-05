@@ -2369,8 +2369,9 @@ data: {"seq":41,"ts":"2026-11-13T09:10:00.000Z","session_id":"ses_3f9a1c0b7d42",
 Emitted once per session when its handoff ended or its window ran out, before the sessions stop.
 
 `data`: `turn_id` (the handoff turn, `null` when none started), `status` (`completed`, `failed`,
-`running` or `not_started`), `final_text` (the handoff turn's final text, `null` unless
-`completed`).
+`running`, `not_started` or `skipped`), `final_text` (the handoff turn's final text, `null`
+unless `completed`). `skipped`: the session was cleared and ran no turn since, so there is
+nothing to hand off; no notice or handoff turn ran (`turn_id` and `final_text` are `null`).
 
 ```
 event: shutdown_handoff
@@ -4405,7 +4406,8 @@ waits `notice_seconds`, or less once that turn ended and the session stayed idle
 `idle_proceed_seconds`; then it submits `handoff_prompt` as a regular-lane turn and waits for it to
 end, at most `handoff_seconds`. A running turn is never interrupted. The event stream carries
 `shutdown_started` (data `{}`) and `shutdown_handoff` (data `{"turn_id", "status", "final_text"}`,
-status `completed`, `failed`, `running` or `not_started`, `final_text` only when `completed`).
+status `completed`, `failed`, `running`, `not_started` or `skipped`, `final_text` only when `completed`;
+`skipped` = cleared and no turn since, no notice or handoff turn ran).
 
 | Key | Type | Default | Env var | Description |
 |---|---|---|---|---|
