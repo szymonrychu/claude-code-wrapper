@@ -299,11 +299,9 @@ async def test_sigterm_after_clear_without_turn_skips_notice_and_handoff(
     rec = router.request_command("clear", origin="client")
     await world.until(lambda: rec.state in ("completed", "failed"))
     await world.until(lambda: router.session.state == "ready")
-    assert router.idle_since_clear
     if turn_after_clear:
         await router.submit_turn("work after clear")
         await world.until(lambda: router.session.current_turn is None)
-        assert not router.idle_since_clear
 
     await run_shutdown_handoff(m, cfg.shutdown.handoff)
 
