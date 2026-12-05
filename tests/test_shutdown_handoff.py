@@ -278,3 +278,46 @@ async def test_dead_server_task_skips_the_routine(
     )
     await asyncio.wait_for(run_service(cfg, ready=asyncio.Event(), stop=asyncio.Event()), 20)
     assert ran == []
+
+
+@pytest.mark.parametrize("turn_after_clear", [False, True])
+async def test_sigterm_after_clear_without_turn_skips_notice_and_handoff(
+    world: World, turn_after_clear: bool
+) -> None:
+    scenario = {**SCENARIO, "commands": {"clear": {}}}
+    cfg = world.cfg(
+        scenario,
+        server={"auth_token": TOKEN},
+        shutdown=handoff_cfg(),
+        sessions={"commands": {"client": ["clear"]}},
+    )
+    m = world.manager(cfg)
+    sid = (await m.create(CreateSessionRequest()))["session_id"]
+    router = m.router(sid)
+    await router.submit_turn("first work")
+    await world.until(lambda: router.session.current_turn is None)
+    rec = router.request_command("clear", origin="client")
+    await world.until(lambda: rec.state in ("completed", "failed"))
+    await world.until(lambda: router.session.state == "ready")
+    if turn_after_clear:
+        await router.submit_turn("work after clear")
+        await world.until(lambda: router.session.current_turn is None)
+
+    await run_shutdown_handoff(m, cfg.shutdown.handoff)
+
+    names = types(world, sid)
+    assert "shutdown_started" in names
+    [handoff] = of_type(world, sid, "shutdown_handoff")
+    seen = [
+        p
+        for path in (world.session_dir(sid) / "config" / "projects").glob("*/*.jsonl")
+        for p in user_prompts(path)
+    ]
+    ran = any(NOTICE in p for p in seen), any(HANDOFF in p for p in seen)
+    if turn_after_clear:
+        assert ran == (True, True)
+        assert handoff["status"] == "completed" and handoff["final_text"] == "state saved"
+    else:
+        assert ran == (False, False)
+        assert handoff == {"turn_id": None, "status": "skipped", "final_text": None}
+    await m.shutdown()

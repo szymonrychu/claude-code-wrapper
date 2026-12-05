@@ -86,6 +86,12 @@ async def _handoff_one(
 ) -> None:
     router = manager.router(session_id)
     router.emit_event("shutdown_started", {})
+    if router.idle_since_clear:  # cleared, no turn since: nothing to hand off
+        log.info("session %s: cleared and idle, shutdown notice and handoff skipped", session_id)
+        router.emit_event(
+            "shutdown_handoff", {"turn_id": None, "status": "skipped", "final_text": None}
+        )
+        return
     notice_deadline = clock() + cfg.notice_seconds  # one budget for the delivery and the wait
     try:
         if manager.cfg.notes.enabled:
@@ -123,7 +129,9 @@ async def run_shutdown_handoff(
     `notice_seconds` passed, or earlier once the session stayed idle `idle_proceed_seconds`;
     submit the handoff prompt as a regular-lane turn and wait for it to end, at most
     `handoff_seconds`; emit `shutdown_handoff` `{turn_id, status, final_text}` (status
-    `completed`, `failed`, `running` or `not_started`; `final_text` only when `completed`).
+    `completed`, `failed`, `running`, `not_started` or `skipped`; `final_text` only when
+    `completed`). A session cleared with no turn since gets `shutdown_started` and a `skipped`
+    `shutdown_handoff` only: no note, no notice turn, no handoff turn.
     Never raises; never waits longer than `notice_seconds + handoff_seconds` in total."""
 
     async def one(session_id: str) -> None:
