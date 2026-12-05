@@ -2279,6 +2279,7 @@ class SessionRouter(SessionListener):
             self._last_marker = record.turn_id  # the continuation's Stop completes this record
             if not resumed:
                 resumed = True
+                self.idle_since_clear = False  # a /clear ran mid-turn, the agent works on
                 data = {"turn_id": record.turn_id, "cause": "command", "commands": ids}
                 self._emit("turn_resumed", data)
             if await session.continue_turn(record, text):

@@ -321,3 +321,41 @@ async def test_sigterm_after_clear_without_turn_skips_notice_and_handoff(
         assert ran == (False, False)
         assert handoff == {"turn_id": None, "status": "skipped", "final_text": None}
     await m.shutdown()
+
+
+async def test_sigterm_after_clear_queued_mid_turn_hands_off(world: World) -> None:
+    """A /clear queued mid-turn resumes the same turn (no turn_started): not idle at shutdown."""
+    scenario = {
+        "turns": [
+            {"match": "^go", "steps": [{"sleep": 0.8}, {"text": "part one"}]},
+            {"match": "^Resume", "steps": [{"text": "part two"}]},
+            *SCENARIO["turns"],
+        ],
+        "commands": {"clear": {}},
+    }
+    cfg = world.cfg(
+        scenario,
+        server={"auth_token": TOKEN},
+        shutdown=handoff_cfg(),
+        sessions={
+            "commands": {
+                "client": ["clear"],
+                "agent": ["compact"],
+                "continue_prompt": "Resume after commands",
+            }
+        },
+    )
+    m = world.manager(cfg)
+    sid = (await m.create(CreateSessionRequest()))["session_id"]
+    router = m.router(sid)
+    await router.submit_turn("go")
+    router.request_command("clear", origin="client")
+    router.request_command("compact", origin="agent")
+    await world.wait_turn(m, sid)
+    assert of_type(world, sid, "turn_resumed")
+
+    await run_shutdown_handoff(m, cfg.shutdown.handoff)
+
+    [handoff] = of_type(world, sid, "shutdown_handoff")
+    assert handoff["status"] != "skipped"
+    await m.shutdown()
