@@ -547,15 +547,51 @@ async def test_stop_reconciles_subagents_with_background_tasks(tmp_path, tasks, 
 
 
 @pytest.mark.parametrize(
-    "event, response", [("PostToolUseFailure", "boom"), ("PostToolUse", {"is_error": True})]
+    "event, response",
+    [
+        ("PostToolUseFailure", "No such task: a1"),
+        ("PostToolUse", {"is_error": True, "content": "Task not found"}),
+    ],
 )
-async def test_failed_taskstop_clears_nothing(tmp_path, event, response):
+async def test_taskstop_not_found_drops_stale_subagent(tmp_path, event, response):
     h = Harness(tmp_path)
     await h.router.handle_claude_hook("SubagentStart", {"agent_id": "a1", "agent_type": "x"})
     await h.router.handle_claude_hook(
         event, {"tool_name": "TaskStop", "tool_input": {"task_id": "a1"}, "tool_response": response}
     )
-    assert h.router.outstanding_subagents == 1
+    assert h.router.outstanding_subagents == 0
+    (ev,) = h.events("subagent_stopped")
+    assert ev.data["agent_id"] == "a1" and ev.data["reason"] == "not_found"
+    await h.router.close()
+
+
+@pytest.mark.parametrize(
+    "event, response",
+    [
+        ("PostToolUseFailure", "permission denied"),
+        ("PostToolUseFailure", "bash: foo: command not found"),
+        ("PostToolUse", {"is_error": True}),
+    ],
+)
+async def test_taskstop_other_error_keeps_subagent(tmp_path, event, response):
+    h = Harness(tmp_path)
+    await h.router.handle_claude_hook("SubagentStart", {"agent_id": "a1", "agent_type": "x"})
+    await h.router.handle_claude_hook(
+        event, {"tool_name": "TaskStop", "tool_input": {"task_id": "a1"}, "tool_response": response}
+    )
+    assert h.router.outstanding_subagent_ids == ["a1"]
+    assert not h.events("subagent_stopped")
+    await h.router.close()
+
+
+async def test_failed_taskstop_for_unknown_id_changes_nothing(tmp_path):
+    h = Harness(tmp_path)
+    await h.router.handle_claude_hook("SubagentStart", {"agent_id": "a1", "agent_type": "x"})
+    await h.router.handle_claude_hook(
+        "PostToolUseFailure",
+        {"tool_name": "TaskStop", "tool_input": {"task_id": "zz"}, "tool_response": "no such task"},
+    )
+    assert h.router.outstanding_subagent_ids == ["a1"]
     assert not h.events("subagent_stopped")
     await h.router.close()
 
