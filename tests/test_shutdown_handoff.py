@@ -361,16 +361,22 @@ async def test_sigterm_after_clear_queued_mid_turn_hands_off(world: World) -> No
     await m.shutdown()
 
 
-async def test_restart_resume_resets_idle_since_clear(world: World) -> None:
+@pytest.mark.parametrize("cause", ["restart", "resume"])
+async def test_resumed_live_turn_after_clear_hands_off(world: World, cause: str) -> None:
     """A restart or resume continues the same turn without turn_started: not idle after /clear."""
-    cfg = world.cfg(SCENARIO, server={"auth_token": TOKEN}, shutdown=handoff_cfg())
+    scenario = {
+        "turns": [{"match": "^go", "steps": [{"sleep": 0.8}, {"text": "done"}]}, *SCENARIO["turns"]]
+    }
+    cfg = world.cfg(scenario, server={"auth_token": TOKEN}, shutdown=handoff_cfg())
     m = world.manager(cfg)
     sid = (await m.create(CreateSessionRequest()))["session_id"]
     router = m.router(sid)
     record = await router.submit_turn("go")
-    router.idle_since_clear = True
+    router.idle_since_clear = True  # the cleared state a /clear leaves behind
 
-    router.on_turn_resumed(record, 1, "restart")
+    router.on_turn_resumed(record, 1, cause)
+    await run_shutdown_handoff(m, cfg.shutdown.handoff)
 
-    assert router.idle_since_clear is False
+    [handoff] = of_type(world, sid, "shutdown_handoff")
+    assert handoff["status"] != "skipped"
     await m.shutdown()
