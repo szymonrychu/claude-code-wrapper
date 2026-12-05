@@ -598,6 +598,11 @@ class SessionRouter(SessionListener):
             },
         )
 
+    def _emit_turn_resumed(self, data: dict[str, Any]) -> None:
+        """`turn_resumed`: the same turn works on, so a /clear that ran mid-turn no longer idles."""
+        self.idle_since_clear = False
+        self._emit("turn_resumed", data)
+
     def _emit_turn_started(self, turn_id: str, origin: str, text: str) -> None:
         """The managed-settings tamper check, then `turn_started`: a restore is logged first."""
         if self.managed_check is not None:
@@ -2279,9 +2284,8 @@ class SessionRouter(SessionListener):
             self._last_marker = record.turn_id  # the continuation's Stop completes this record
             if not resumed:
                 resumed = True
-                self.idle_since_clear = False  # a /clear ran mid-turn, the agent works on
                 data = {"turn_id": record.turn_id, "cause": "command", "commands": ids}
-                self._emit("turn_resumed", data)
+                self._emit_turn_resumed(data)
             if await session.continue_turn(record, text):
                 self._emit_user_message(record.turn_id, record.origin, text)
                 return
@@ -2894,7 +2898,7 @@ class SessionRouter(SessionListener):
         data: dict[str, Any] = {"turn_id": record.turn_id, "cause": cause}
         if cause == "restart":
             data["restart"] = restart
-        self._emit("turn_resumed", data)
+        self._emit_turn_resumed(data)
         self._emit_user_message(
             record.turn_id, "restart", self._cfg.sessions.restart_continue_prompt
         )

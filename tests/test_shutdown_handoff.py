@@ -359,3 +359,18 @@ async def test_sigterm_after_clear_queued_mid_turn_hands_off(world: World) -> No
     [handoff] = of_type(world, sid, "shutdown_handoff")
     assert handoff["status"] != "skipped"
     await m.shutdown()
+
+
+async def test_restart_resume_resets_idle_since_clear(world: World) -> None:
+    """A restart or resume continues the same turn without turn_started: not idle after /clear."""
+    cfg = world.cfg(SCENARIO, server={"auth_token": TOKEN}, shutdown=handoff_cfg())
+    m = world.manager(cfg)
+    sid = (await m.create(CreateSessionRequest()))["session_id"]
+    router = m.router(sid)
+    record = await router.submit_turn("go")
+    router.idle_since_clear = True
+
+    router.on_turn_resumed(record, 1, "restart")
+
+    assert router.idle_since_clear is False
+    await m.shutdown()
