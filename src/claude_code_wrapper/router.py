@@ -1435,11 +1435,13 @@ class SessionRouter(SessionListener):
         )
         self._emit("tool_result", data)
         self.session.record_tool_call()
-        if tool_name == "TaskStop" and not data["is_error"]:
-            # A subagent killed by TaskStop never delivers SubagentStop.
+        if tool_name == "TaskStop":
+            # A subagent killed by TaskStop never delivers SubagentStop; a TaskStop error on a
+            # tracked id means the task no longer exists, so the record is stale.
             stopped = _taskstop_id(payload)
             if stopped in self._subagents:
-                await self._on_subagent("SubagentStop", {"agent_id": stopped}, reason="killed")
+                reason = "not_found" if data["is_error"] else "killed"
+                await self._on_subagent("SubagentStop", {"agent_id": stopped}, reason=reason)
         outcome = await self._fire("onToolResult", data, tool_name=tool_name)
         self._annotate(self.session.current_turn, outcome)
         return self._with_notes(event_name, payload, outcome.additional_context)
