@@ -383,17 +383,13 @@ def _taskstop_id(payload: Mapping[str, Any]) -> str | None:
     return None
 
 
-_NOT_FOUND_MARKERS = ("no such task", "no task found", "not found")
+_NOT_FOUND_MARKERS = ("no such task", "no task found")
 
 
-def _taskstop_not_found(payload: Mapping[str, Any]) -> bool:
-    """True when a TaskStop error (error string or tool_response) says the task is gone."""
-    text = " ".join(
-        v if isinstance(v, str) else json.dumps(v, default=str)
-        for v in (payload.get("error"), payload.get("tool_response"))
-        if v is not None
-    ).lower()
-    return any(m in text for m in _NOT_FOUND_MARKERS)
+def _taskstop_not_found(text: str) -> bool:
+    """True when a TaskStop error text says the task is gone (a bare "not found" is not enough)."""
+    low = text.lower()
+    return any(m in low for m in _NOT_FOUND_MARKERS) or ("task" in low and "not found" in low)
 
 
 def _vanished_subagents(known: set[str], tasks: list[Any]) -> dict[str, str]:
@@ -1453,7 +1449,7 @@ class SessionRouter(SessionListener):
             # the task does not exist means the record is stale. Other errors keep the id.
             stopped = _taskstop_id(payload)
             if stopped in self._subagents and (
-                not data["is_error"] or _taskstop_not_found(payload)
+                not data["is_error"] or _taskstop_not_found(data["response"])
             ):
                 reason = "not_found" if data["is_error"] else "killed"
                 await self._on_subagent("SubagentStop", {"agent_id": stopped}, reason=reason)

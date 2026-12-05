@@ -567,7 +567,11 @@ async def test_taskstop_not_found_drops_stale_subagent(tmp_path, event, response
 
 @pytest.mark.parametrize(
     "event, response",
-    [("PostToolUseFailure", "permission denied"), ("PostToolUse", {"is_error": True})],
+    [
+        ("PostToolUseFailure", "permission denied"),
+        ("PostToolUseFailure", "bash: foo: command not found"),
+        ("PostToolUse", {"is_error": True}),
+    ],
 )
 async def test_taskstop_other_error_keeps_subagent(tmp_path, event, response):
     h = Harness(tmp_path)
