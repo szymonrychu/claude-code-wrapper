@@ -126,6 +126,19 @@ def _glob_match(name: str, globs: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(name, g) for g in globs)
 
 
+def _args_allowed(name: str, tool_input: Any, allowed: dict[str, dict[str, list[str]]]) -> bool:
+    if not isinstance(tool_input, Mapping):
+        return False
+    return any(
+        fnmatch.fnmatchcase(name, glob)
+        and all(
+            isinstance(tool_input.get(arg), str) and tool_input[arg] in values
+            for arg, values in args.items()
+        )
+        for glob, args in allowed.items()
+    )
+
+
 MAIN_AGENT_ONLY_DENY_REASON = (
     "this tool is main agent only (claude.main_agent_only_tools); subagents cannot call it."
 )
@@ -1349,6 +1362,9 @@ class SessionRouter(SessionListener):
             payload.get("agent_id")
             and _glob_match(tool_name, self._cfg.claude.main_agent_only_tools)
             and not _glob_match(tool_name, self._cfg.claude.subagent_allowed_tools)
+            and not _args_allowed(
+                tool_name, tool_input, self._cfg.claude.subagent_allowed_tool_args
+            )
         ):
             gate_reason = MAIN_AGENT_ONLY_DENY_REASON
         else:

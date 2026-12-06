@@ -254,6 +254,10 @@ class ClaudeConfig(_Model):
     #: fnmatch globs of tools a subagent may call although `main_agent_only_tools` matches them
     #: (a read exemption). Never opens `mcp__ccw__*` or the native peer tools.
     subagent_allowed_tools: list[str] = Field(default_factory=list)
+    #: Per-argument exemption: tool name glob -> {argument name -> allowed string values}. A
+    #: subagent call to a `main_agent_only_tools` match passes when every listed argument of
+    #: the call input holds an allowed value (a missing argument is refused).
+    subagent_allowed_tool_args: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
     permissions: PermissionsConfig = Field(default_factory=PermissionsConfig)
     #: With `permission_mode: bypassPermissions`, the directories writes may reach besides the
     #: session workdir; None means workdir_root, /tmp and the session config dir.

@@ -111,3 +111,38 @@ async def test_allowed_list_does_not_open_ccw_tools(tmp_path):
     assert out["permissionDecision"] == "deny"
     assert out["permissionDecisionReason"] == CCW_SUBAGENT_DENY_REASON
     await h.router.close()
+
+
+NOTES = "mcp__any-mcp__orchestrator_chat_notes"
+READ_ARGS = {NOTES: {"op": ["get"]}}
+
+
+def make_args(tmp_path, args=None):
+    h = make(tmp_path, MAIN_ONLY)
+    claude = h.router._cfg.claude.model_copy(
+        update={"subagent_allowed_tool_args": args or READ_ARGS}
+    )
+    h.router._cfg = h.router._cfg.model_copy(update={"claude": claude})
+    return h
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input", "agent", "denied"),
+    [
+        (NOTES, {"op": "get"}, "ag1", False),
+        (NOTES, {"op": "update"}, "ag1", True),
+        (NOTES, {}, "ag1", True),
+        (NOTES, {"op": ["get"]}, "ag1", True),
+        (PATCH, {"op": "get"}, "ag1", True),
+        (NOTES, {"op": "update"}, None, False),
+    ],
+)
+async def test_subagent_allowed_tool_args(tmp_path, tool, tool_input, agent, denied):
+    h = make_args(tmp_path)
+    extra = {"agent_id": agent} if agent else {}
+    r = await h.router.handle_claude_hook(
+        "PreToolUse", {"tool_use_id": "t1", "tool_name": tool, "tool_input": tool_input, **extra}
+    )
+    assert bool(h.events("tool_denied")) is denied
+    assert (r["stdout"] != "") is denied
+    await h.router.close()
