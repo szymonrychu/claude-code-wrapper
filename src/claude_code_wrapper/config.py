@@ -301,6 +301,19 @@ class ClaudeConfig(_Model):
             *listed_values(self.env.to_env(), self.secret_env),
         ]
 
+    @field_validator("subagent_allowed_tool_args")
+    @classmethod
+    def _no_empty_arg_exemption(
+        cls, value: dict[str, dict[str, list[str]]]
+    ) -> dict[str, dict[str, list[str]]]:
+        for glob, args in value.items():
+            if not args or any(not values for values in args.values()):
+                raise ValueError(
+                    f"subagent_allowed_tool_args[{glob!r}] needs at least one argument "
+                    "with at least one allowed value (an empty entry would allow every call)"
+                )
+        return value
+
     @field_validator("extra_args")
     @classmethod
     def _no_skip_permissions(cls, value: list[str]) -> list[str]:

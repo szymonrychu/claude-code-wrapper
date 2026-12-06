@@ -73,6 +73,16 @@ def test_key_validates_as_list_of_strings():
         Config.model_validate({"claude": {"main_agent_only_tools": "mcp__x__*"}})
 
 
+@pytest.mark.parametrize(
+    "args",
+    [{"mcp__x__*": {}}, {"mcp__x__*": {"mode": []}}],
+    ids=["empty-arg-map", "empty-values"],
+)
+def test_subagent_allowed_tool_args_rejects_empty(args):
+    with pytest.raises(ValidationError):
+        Config.model_validate({"claude": {"subagent_allowed_tool_args": args}})
+
+
 MAIN_ONLY = ["mcp__any-mcp__orchestrator_*"]
 HISTORY = "mcp__any-mcp__orchestrator_history_get"
 PATCH = "mcp__any-mcp__orchestrator_session_patch"
