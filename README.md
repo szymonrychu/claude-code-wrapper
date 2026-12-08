@@ -1319,7 +1319,15 @@ bearer. Body: a policy `{"version": 1, "thresholds": {...}, "profile": "<label>"
 `pressure.max_text_chars` characters. Response `200`: `{"version": 1, "result": "set"|"unchanged",
 "level": 0}`. Errors: `401 unauthorized`, `404 not_found`, `409 pressure_disabled`, `409
 stale_version` (a lower version than the one in force), `409 invalid_state`, `422
-invalid_request` (including `texts` missing any of `l1`, `l2`, `l3`).
+invalid_request` (including `texts` with only some of `l1`, `l2`, `l3`). `texts` may be omitted or
+`{}`: compaction-only, `compact_instructions` and `reinject_text` still apply but no level text is
+injected and Stop never blocks for pressure.
+
+### `POST /v1/shutdown/handoff/skip`
+
+Auth: bearer. No body. Response `204`; idempotent. Sets a flag so that on SIGTERM the shutdown
+handoff routine (see [`shutdown`](#shutdown)) is not run; the flag is memory only. Logged at INFO
+when set and when the shutdown skips because of it.
 
 ### `GET /v1/sessions/{id}/pressure`
 

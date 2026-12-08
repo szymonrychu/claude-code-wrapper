@@ -202,3 +202,12 @@ async def test_resume_disarmed_once_handoff_submitted(tmp_path):
     assert blocked(await stop(h)) is None
     assert h.state.resume_open is False
     await h.router.close()
+
+
+async def test_compaction_only_policy_never_blocks_nor_injects(tmp_path):
+    h = make(tmp_path, used=L3, texts={}, compact_instructions="keep the task")
+    assert blocked(await stop(h)) is None
+    pre = await h.router.handle_claude_hook("PreCompact", {"trigger": "auto"})
+    assert "keep the task" in pre["stdout"]
+    r = await h.router.handle_claude_hook("UserPromptSubmit", {"session_id": CLAUDE_SID})
+    assert "context-pressure" not in r["stdout"].lower() and h.state.deliveries == 0

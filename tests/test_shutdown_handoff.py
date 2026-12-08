@@ -115,6 +115,19 @@ async def test_sigterm_idle_session_gets_notice_then_handoff_then_stops(world: W
     assert world.meta(sid)["state"] == "stopped"
 
 
+async def test_skip_route_makes_sigterm_skip_the_handoff(world: World) -> None:
+    _, task, stop, pub = await serve(world, config(world))
+    sid, claude_sid = await new_session(pub)
+    async with httpx.AsyncClient(timeout=20) as c:
+        for _ in range(2):  # idempotent
+            r = await c.post(f"{pub}/v1/shutdown/handoff/skip", headers=AUTH)
+            assert r.status_code == 204
+    stop.set()
+    await asyncio.wait_for(task, 20)
+    assert prompts(world, sid, claude_sid) == []
+    assert "shutdown_started" not in types(world, sid)
+
+
 async def test_notice_wait_ends_early_when_idle(world: World) -> None:
     cfg = config(world, notice_seconds=30)
     m = world.manager(cfg)

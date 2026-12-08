@@ -55,7 +55,8 @@ class PressurePolicy(BaseModel):
     profile: Annotated[
         str, StringConstraints(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
     ]
-    texts: dict[Literal["l1", "l2", "l3"], LevelTexts]
+    #: Empty = compaction-only: no level text is injected and Stop never blocks for pressure.
+    texts: dict[Literal["l1", "l2", "l3"], LevelTexts] = Field(default_factory=dict)
     handoff_state: Literal["none", "submitted", "blocked", "accepted"] = "none"
     waiting_on: list[Annotated[str, StringConstraints(max_length=200)]] = Field(
         default_factory=list, max_length=20
@@ -68,7 +69,7 @@ class PressurePolicy(BaseModel):
     @model_validator(mode="after")
     def _all_levels_have_texts(self) -> PressurePolicy:
         missing = [lv for lv in ("l1", "l2", "l3") if lv not in self.texts]
-        if missing:
+        if self.texts and missing:
             raise ValueError(f"texts: missing level {', '.join(missing)}")
         return self
 
