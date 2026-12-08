@@ -290,7 +290,10 @@ async def _run(  # noqa: C901, PLR0915
         stopper.cancel()
         log.info("shutting down")
         if cfg.shutdown.handoff.enabled and stopped:  # a dead server task skips the routine
-            await run_shutdown_handoff(manager, cfg.shutdown.handoff)
+            if manager.skip_shutdown_handoff:
+                log.info("shutdown handoff skipped (skip route was called)")
+            else:
+                await run_shutdown_handoff(manager, cfg.shutdown.handoff)
         manager.started = False
         await manager.shutdown()
         log.info("shutdown complete")

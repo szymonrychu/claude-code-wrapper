@@ -96,6 +96,14 @@ def create_app(manager: Any, cfg: Config, metrics: Metrics | None = None) -> Fas
     v1.include_router(managed_settings.router)
     v1.include_router(terminals.router)
     v1.include_router(peers.view_router)
+
+    @v1.post("/shutdown/handoff/skip", status_code=204)
+    async def skip_shutdown_handoff() -> Response:
+        if not manager.skip_shutdown_handoff:
+            manager.skip_shutdown_handoff = True
+            log.info("shutdown handoff skip set")
+        return Response(status_code=204)
+
     app.state.v1 = v1
     app.include_router(v1)
 

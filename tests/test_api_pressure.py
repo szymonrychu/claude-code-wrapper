@@ -156,6 +156,12 @@ def test_put_missing_level_text_422(tmp_path: Path) -> None:
     assert "l2" in r.text
 
 
+def test_put_no_texts_is_compaction_only(tmp_path: Path) -> None:
+    client, _, _ = make(tmp_path)
+    r = client.put(URL, json={**policy(), "texts": {}}, headers=H)
+    assert r.status_code == 200
+
+
 def test_delete_clears_level_metric(tmp_path: Path) -> None:
     from prometheus_client import CollectorRegistry
 

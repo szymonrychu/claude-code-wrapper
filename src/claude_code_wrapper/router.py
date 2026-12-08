@@ -1267,7 +1267,7 @@ class SessionRouter(SessionListener):
             level = state.level(context)
             if self._metrics is not None and pol is not None:
                 self._metrics.pressure_level(self.info.session_id, level)
-            if pol is None:
+            if pol is None or not pol.texts:
                 return parts
             form = state.cadence.due(event_name, level)
             if form is None or context is None:
@@ -1574,7 +1574,7 @@ class SessionRouter(SessionListener):
                 if record.tool_calls == 0 and pol.resume_text:
                     return self._block_stop(record, payload, level, pol.resume_text, "resume", 1)
                 # the agent worked since the restart: no resume block, the pressure check below
-            if level < 2 or context is None:
+            if level < 2 or context is None or not pol.texts:
                 return None
             bound = cfg.l2_stop_blocks if level == 2 else cfg.l3_stop_blocks
             count = state.stop_count(record.turn_id)

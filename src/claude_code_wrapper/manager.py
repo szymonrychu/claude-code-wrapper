@@ -339,6 +339,8 @@ class SessionManager:
         # the start pass over dirs a killed process left runs before any session activates.
         self.redactor.add(cfg.claude.env.secret_values())
         self.started = False
+        #: Set by POST /v1/shutdown/handoff/skip: SIGTERM runs no handoff routine.
+        self.skip_shutdown_handoff = False
         self._relay_command = relay_command
         self._reaper_interval = reaper_interval
         self._root = Path(cfg.paths.sessions_root)
